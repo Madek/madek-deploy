@@ -7,7 +7,7 @@
 anubis_enabled: false
 
 # Version of Anubis to install (without the 'v' prefix)
-anubis_version: "1.25.0"
+anubis_version: "1.28.2"
 
 # Port Anubis listens on (bound to 127.0.0.1 only)
 anubis_port: 8923

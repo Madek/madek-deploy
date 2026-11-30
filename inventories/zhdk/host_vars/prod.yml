@@ -107,6 +107,18 @@ madek_virtual_hosts:
 
 madek_disallow_search_engine_crawlers: no
 
+anubis_enabled: True
+
+# Everyone not explicitly allowed (bypass IPs, verified crawlers, robots.txt
+# etc.) must solve a proof-of-work, not only browser-like user agents.
+anubis_extra_bot_policies:
+  - name: challenge-everyone-else
+    path_regex: ".*"
+    action: CHALLENGE
+    challenge:
+      algorithm: fast
+      difficulty: 4
+
 
 
 ###############################################################################

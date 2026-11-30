@@ -75,7 +75,7 @@ madek_block_useragents:
 # It sits between Apache and the Madek webapp. API, admin, and auth paths
 # bypass Anubis and are proxied directly.
 anubis_enabled: false
-anubis_version: "1.25.0"
+anubis_version: "1.28.2"
 anubis_port: 8923
 anubis_difficulty: 4
 anubis_og_passthrough: true
