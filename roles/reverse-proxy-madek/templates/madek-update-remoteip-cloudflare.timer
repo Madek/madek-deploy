@@ -1,0 +1,10 @@
+[Unit]
+Description=Madek update Cloudflare IP list for apache mod_remoteip (timer)
+
+[Timer]
+OnCalendar={{ reverse_proxy_remoteip_cloudflare_refresh_on }}
+RandomizedDelaySec={{ reverse_proxy_remoteip_cloudflare_refresh_randomized_delay_seconds }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

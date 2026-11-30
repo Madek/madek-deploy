@@ -1,0 +1,49 @@
+#!/bin/bash
+# Managed with ansible
+#
+# Fetch Cloudflare's published edge ranges for mod_remoteip's
+# RemoteIPTrustedProxyList. The new list is only kept if apache accepts it.
+
+set -euo pipefail
+
+DEST="{{ reverse_proxy_remoteip_cloudflare_list_path }}"
+TMP="$(mktemp)"
+BACKUP="$(mktemp)"
+trap 'rm -f "$TMP" "$BACKUP"' EXIT
+
+{
+  echo "# Managed by /madek/bin/madek-update-remoteip-cloudflare"
+  echo "# Source: https://www.cloudflare.com/ips-v4 and /ips-v6, fetched $(date -u +%FT%TZ)"
+  curl -fsSL --retry 3 --connect-timeout 15 https://www.cloudflare.com/ips-v4
+  echo
+  curl -fsSL --retry 3 --connect-timeout 15 https://www.cloudflare.com/ips-v6
+  echo
+} | sed '/^\s*$/d' > "$TMP"
+
+if grep -v '^#' "$TMP" | grep -qvE '^[0-9a-fA-F:.]+/[0-9]+$'; then
+    echo "Unexpected content in Cloudflare IP list, aborting." >&2
+    exit 2
+fi
+if [[ "$(grep -cv '^#' "$TMP")" -lt 10 ]]; then
+    echo "Cloudflare IP list looks too short, aborting." >&2
+    exit 2
+fi
+
+if [[ -f "$DEST" ]] && diff -q <(grep -v '^#' "$DEST") <(grep -v '^#' "$TMP") >/dev/null; then
+    echo "Cloudflare IP list at $DEST is unchanged."
+    exit 0
+fi
+
+[[ -f "$DEST" ]] && cp -p "$DEST" "$BACKUP"
+install -m 0644 "$TMP" "$DEST"
+
+if ! apachectl -t >/dev/null 2>&1; then
+    echo "apache config test failed with new list, restoring previous one." >&2
+    if [[ -s "$BACKUP" ]]; then cp -p "$BACKUP" "$DEST"; fi
+    exit 1
+fi
+
+echo "Installed new Cloudflare IP list at $DEST"
+if systemctl is-active --quiet apache2; then
+    systemctl reload apache2 || true
+fi

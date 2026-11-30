@@ -56,6 +56,9 @@
     path: /etc/apache2/madek/conf.d/madek_900_custom.conf
     state: absent
 
+- include_tasks: remoteip.yml
+  when: reverse_proxy_use_x_forwarded_for and reverse_proxy_remoteip_trust_cloudflare
+
 - template:
     src: main.conf
     dest: /etc/apache2/madek/conf.d/madek_100_main.conf

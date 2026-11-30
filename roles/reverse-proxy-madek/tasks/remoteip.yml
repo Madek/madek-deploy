@@ -1,0 +1,39 @@
+- name: ensure /madek/bin exists
+  file:
+    path: /madek/bin
+    state: directory
+    mode: 0755
+
+- name: install cloudflare ip list update script
+  template:
+    src: madek-update-remoteip-cloudflare
+    dest: /madek/bin/madek-update-remoteip-cloudflare
+    mode: 0755
+
+- name: install cloudflare ip list update service
+  template:
+    src: madek-update-remoteip-cloudflare.service
+    dest: /etc/systemd/system/madek-update-remoteip-cloudflare.service
+    mode: 0644
+
+- name: install cloudflare ip list update timer
+  template:
+    src: madek-update-remoteip-cloudflare.timer
+    dest: /etc/systemd/system/madek-update-remoteip-cloudflare.timer
+    mode: 0644
+
+- name: reload systemd
+  systemd:
+    daemon_reload: yes
+
+- name: enable & start cloudflare ip list update timer
+  systemd:
+    name: madek-update-remoteip-cloudflare.timer
+    enabled: yes
+    state: started
+
+# Must exist before main.conf references it, otherwise apache fails to load.
+- name: seed cloudflare ip list on first install
+  command: /madek/bin/madek-update-remoteip-cloudflare
+  args:
+    creates: "{{ reverse_proxy_remoteip_cloudflare_list_path }}"

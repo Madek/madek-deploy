@@ -2,6 +2,16 @@ restrict_access_via_basic_auth: false
 restrict_access_via_basic_auth_passwords: {}
 reverse_proxy_ip_hash_seed: Null
 reverse_proxy_use_x_forwarded_for: false
+
+# Peers allowed to set the client IP via X-Forwarded-For (mod_remoteip).
+# With both unset the header is trusted from ANY peer and can be spoofed.
+# Internal proxies (e.g. our HAProxy) may pass on private client addresses;
+# Cloudflare ranges are trusted proxies, which may not.
+reverse_proxy_remoteip_internal_proxies: []
+reverse_proxy_remoteip_trust_cloudflare: false
+reverse_proxy_remoteip_cloudflare_list_path: /etc/apache2/madek/remoteip-cloudflare.txt
+reverse_proxy_remoteip_cloudflare_refresh_on: "Mon *-*-* 04:47:00"
+reverse_proxy_remoteip_cloudflare_refresh_randomized_delay_seconds: 3600
 reverse_proxy_enable_cors: true
 reverse_proxy_desired_seo_bots: []
 

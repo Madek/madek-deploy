@@ -1,0 +1,9 @@
+[Unit]
+Description=Madek update Cloudflare IP list for apache mod_remoteip
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+SyslogIdentifier=madek-update-remoteip-cloudflare
+ExecStart=/madek/bin/madek-update-remoteip-cloudflare

@@ -9,6 +9,16 @@ madek_master_secret: "{{medienarchiv.madek_master_secret}}"
 ###############################################################################
 
 
+# Apache is only reached via the ops-managed HAProxy (currently
+# 195.176.247.181); zhdk.medienarchiv.ch traffic also passes Cloudflare.
+# Trust all public ZHdK networks (RIPE ORG-ZHDK1-RIPE) so a HAProxy address
+# change within them needs no update here.
+reverse_proxy_remoteip_internal_proxies:
+  - 195.176.247.0/24
+  - 195.176.29.128/27
+  - 2001:620:120::/48
+reverse_proxy_remoteip_trust_cloudflare: true
+
 madek_virtual_hosts:
 
   - hostname: 'medienarchiv.zhdk.ch'
