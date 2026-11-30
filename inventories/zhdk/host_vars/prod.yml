@@ -32,6 +32,13 @@ madek_virtual_hosts:
         RewriteEngine On
 
 
+        # Token-authenticated api-v2 requests are served here, not via
+        # Cloudflare. Only the "token" scheme: api-v2 rejects invalid tokens
+        # with 401 but treats any other Authorization scheme as anonymous.
+        RewriteCond %{HTTP:Authorization} ^token\s+\S [NC]
+        RewriteRule ^/api-v2(/|$) - [L]
+
+
         ### redirect and redirect exceptions to zhdk.medienarchiv.ch >>>>>>>>>>>
 
         # zhdk server network:
