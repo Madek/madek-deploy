@@ -175,5 +175,7 @@ anubis_bypass_ips:
   - "185.17.69.92/32"    # snowflake
   - "91.199.98.56/32"    # snowflake
   - "83.228.246.17/32"   # Museum Gestaltung, eGuide
+  - "128.140.91.196/32"  # Museum eGuide oEmbed
+  - "80.74.150.2/32"     # collaeb.org oEmbed
   - "213.144.130.166/32" # static test IP
   - "2001:1620:9a6::/48" # zhdk IPv6
