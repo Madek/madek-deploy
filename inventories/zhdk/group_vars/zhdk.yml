@@ -179,3 +179,11 @@ anubis_bypass_ips:
   - "80.74.150.2/32"     # collaeb.org oEmbed
   - "213.144.130.166/32" # static test IP
   - "2001:1620:9a6::/48" # zhdk IPv6
+
+
+### TOTP second factor ########################################################
+
+# Admins signing in with a password must use TOTP. Off until go-live; switch
+# on per host (host_vars) to try it, e.g. on staging first. The encryption
+# secret is madek_auth_totp_secret in secrets.yml.
+madek_auth_totp_enforce_for_admins: false
