@@ -183,7 +183,6 @@ anubis_bypass_ips:
 
 ### TOTP second factor ########################################################
 
-# Admins signing in with a password must use TOTP. Off until go-live; switch
-# on per host (host_vars) to try it, e.g. on staging first. The encryption
-# secret is madek_auth_totp_secret in secrets.yml.
-madek_auth_totp_enforce_for_admins: false
+# Everyone signing in with a password must use TOTP (none, admins or all).
+# The encryption secret is madek_auth_totp_secret in secrets.yml.
+madek_auth_totp_required_for: all
