@@ -10,6 +10,14 @@
   async: 300
   poll: 1
 
+# the package does not always create it (not on tom with 15, 16, 17 present)
+- name: create the main cluster
+  command: >
+    pg_createcluster --port {{ database.port }} --start
+    {{ postgres_version }} main
+  args:
+    creates: /etc/postgresql/{{ postgres_version }}/main/postgresql.conf
+
 - name: configure default port
   lineinfile:
     dest: /etc/postgresql/{{ postgres_version }}/main/postgresql.conf
@@ -22,6 +30,12 @@
     name: postgresql@{{ postgres_version }}-main
     state: restarted
   when: pg_port.changed
+
+- name: pg_server is running and enabled
+  service:
+    name: postgresql@{{ postgres_version }}-main
+    state: started
+    enabled: yes
 
 - name: configure default postgresql version
   template:
