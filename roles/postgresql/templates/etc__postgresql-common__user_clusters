@@ -2,4 +2,4 @@
 # see Debian's `pg_wrapper` for details.
 #
 # USER  GROUP   VERSION CLUSTER DATABASE
-*       *       15      main    *
+*       *       {{ postgres_version }}      main    *

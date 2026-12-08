@@ -1,8 +1,8 @@
-- name: install PG15
+- name: install PG{{ postgres_version }}
   apt:
     pkg:
-      - postgresql-15
-      - postgresql-client-15
+      - postgresql-{{ postgres_version }}
+      - postgresql-client-{{ postgres_version }}
       - python3-psycopg2
       - libpq-dev
     state: present
@@ -12,16 +12,16 @@
 
 - name: configure default port
   lineinfile:
-    dest: /etc/postgresql/15/main/postgresql.conf
+    dest: /etc/postgresql/{{ postgres_version }}/main/postgresql.conf
     regex: ^port =
-    line: port = 5415
-  register: pg15_port
+    line: port = {{ database.port }}
+  register: pg_port
 
 - name: restart pg_server
   service:
-    name: postgresql@15-main
+    name: postgresql@{{ postgres_version }}-main
     state: restarted
-  when: pg15_port.changed
+  when: pg_port.changed
 
 - name: configure default postgresql version
   template:

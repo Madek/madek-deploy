@@ -47,7 +47,7 @@ madek_support_email: '{{madek_support_email}}'
 database:
   adapter: "postgresql"
   classname: "org.postgresl.Driver"
-  subname: '//localhost:5415/madek'
+  subname: '//localhost:{{ database.port }}/{{ database.name }}'
   subprotocol: "postgresql"
   user: "{{database.user}}"
   password: "{{database.password}}"

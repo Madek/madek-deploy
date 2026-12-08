@@ -113,12 +113,14 @@ db_backups_dir: "/var/local/madek/backups"
 restore_structure_and_data_file: "{{db_backups_dir}}/latest.pgbin"
 
 # database
-postgres_version: 15 # major version, NOTE: this variable is not used yet everywhere
+# major version; the port follows it (5418 for 18), so a component still
+# pointing to an old version fails fast instead of using a stale cluster
+postgres_version: 18
 database:
   user: "{{madek_user}}"
   password: "{{madek_database_secret}}"
   hostname: localhost
-  port: 5415
+  port: "{{ 5400 + postgres_version | int }}"
   name: "{{madek_base_name}}"
   pool: 5 # maybe (service.max_threads_per_worker - 1)
 

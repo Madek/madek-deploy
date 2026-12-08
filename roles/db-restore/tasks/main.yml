@@ -32,8 +32,8 @@
   become: true
   become_user: '{{database.user}}'
   shell: >
-    /usr/lib/postgresql/15/bin/pg_restore
-    --port 5415 --exit-on-error --single-transaction -x -O
+    /usr/lib/postgresql/{{ postgres_version }}/bin/pg_restore
+    --port {{ database.port }} --exit-on-error --single-transaction -x -O
     -d madek '{{restore_structure_and_data_file}}'
   register: restore
   when: restore_structure_and_data | bool

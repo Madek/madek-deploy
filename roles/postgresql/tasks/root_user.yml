@@ -3,7 +3,7 @@
   become_user: postgres
   postgresql_user:
     name: root
-    login_port: 5415
+    login_port: "{{ database.port }}"
     role_attr_flags: CREATEDB,SUPERUSER
     password: root
     encrypted: true
@@ -12,6 +12,6 @@
 - postgresql_db:
     name: root
     login_user: root
-    login_port: 5415
+    login_port: "{{ database.port }}"
     owner: root
   name: Create the a database for root
