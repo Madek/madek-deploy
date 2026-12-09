@@ -1,27 +1,43 @@
+# asdf was replaced by mise and the system ruby; its installs in the service
+# users' homes are stale (several GB on hosts with rubies); personal homes of
+# admins are left alone
+
 - name: find home directories with .asdf
   find:
     paths: /home
     patterns: '.asdf'
     file_type: directory
     hidden: yes
-    recurse: no
+    recurse: yes
     depth: 2
   register: asdf_dirs
 
 - name: remove .asdf directories
   file:
-    path: "{{ item.path }}"
+    path: "{{ item }}"
     state: absent
-  loop: "{{ asdf_dirs.files }}"
-  loop_control:
-    label: "{{ item.path }}"
-  when: asdf_dirs.files | length > 0
+  loop: "{{ asdf_dirs.files | map(attribute='path') | select('match', '^/home/madek') | list }}"
 
-- name: remove asdf lines from .bashrc files
+- name: find .bashrc files in home directories
+  find:
+    paths: /home
+    patterns: '.bashrc'
+    file_type: file
+    hidden: yes
+    recurse: yes
+    depth: 2
+  register: bashrc_files
+
+- name: remove the managed asdf block from .bashrc files
+  replace:
+    path: "{{ item }}"
+    regexp: '# BEGIN ANSIBLE MANAGED BLOCK\n(?:.*\.asdf/.*\n)+# END ANSIBLE MANAGED BLOCK\n'
+    replace: ''
+  loop: "{{ bashrc_files.files | map(attribute='path') | select('match', '^/home/madek') | list }}"
+
+- name: remove remaining asdf lines from .bashrc files
   lineinfile:
-    path: "{{ item }}/.bashrc"
-    regexp: 'asdf'
+    path: "{{ item }}"
+    regexp: '\.asdf/'
     state: absent
-  with_fileglob:
-    - /home/*
-  failed_when: false
+  loop: "{{ bashrc_files.files | map(attribute='path') | select('match', '^/home/madek') | list }}"
