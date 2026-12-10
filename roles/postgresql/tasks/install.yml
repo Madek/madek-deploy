@@ -1,3 +1,16 @@
+# new clusters use ICU for all databases (template1, postgres), so databases
+# created without an explicit locale collate like the madek database
+- name: createcluster.d
+  file:
+    path: /etc/postgresql-common/createcluster.d
+    state: directory
+
+- name: new clusters use ICU collation
+  copy:
+    dest: /etc/postgresql-common/createcluster.d/icu.conf
+    content: |
+      initdb_options = '--locale-provider=icu --icu-locale={{ icu_locale | default('de-CH') }}'
+
 - name: install PG{{ postgres_version }}
   apt:
     pkg:
@@ -36,6 +49,31 @@
     name: postgresql@{{ postgres_version }}-main
     state: started
     enabled: yes
+
+# clusters created before icu.conf: rebuild template1 from template0 with ICU;
+# the new database is created first, so there is always a template1
+- name: template1 uses ICU collation
+  become: true
+  become_user: postgres
+  shell: |
+    set -euo pipefail
+    psql="/usr/lib/postgresql/{{ postgres_version }}/bin/psql --port {{ database.port }} -XAtq -v ON_ERROR_STOP=1 -d postgres"
+    $psql -c "DROP DATABASE IF EXISTS template1_libc"
+    [ "$($psql -c "SELECT datlocprovider FROM pg_database WHERE datname = 'template1'")" = i ] && exit 0
+    $psql -c "DROP DATABASE IF EXISTS template1_icu"
+    $psql -c "CREATE DATABASE template1_icu TEMPLATE template0 ENCODING 'UTF8'
+              LOCALE_PROVIDER icu ICU_LOCALE '{{ icu_locale | default('de-CH') }}'"
+    # one transaction: renamed both or neither
+    $psql -c "ALTER DATABASE template1 IS_TEMPLATE false;
+              ALTER DATABASE template1 RENAME TO template1_libc;
+              ALTER DATABASE template1_icu RENAME TO template1;
+              ALTER DATABASE template1 IS_TEMPLATE true"
+    $psql -c "DROP DATABASE template1_libc"
+    echo rebuilt
+  args:
+    executable: /bin/bash
+  register: pg_template1
+  changed_when: "'rebuilt' in pg_template1.stdout"
 
 - name: configure default postgresql version
   template:
