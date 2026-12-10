@@ -87,17 +87,26 @@
     # the services depending on that
     - include_tasks: install.yml
 
-    - name: stop monit and the madek services
-      shell: |
-        systemctl stop monit || true
-        systemctl stop 'madek-*.service'
-
-    - name: no madek service is running (except jobs started by timers)
+    # only the services using the database: madek-datalayer and the units
+    # bound to it; others (e.g. the zhdk auth services) are not deployed by
+    # this play and would stay down
+    - name: stop monit and the madek services using the database
       shell: |
         set -euo pipefail
+        systemctl stop monit || true
+        systemctl cat madek-datalayer.service > /dev/null 2>&1 || exit 0
+        systemctl stop madek-datalayer.service \
+          $(systemctl show -p BoundBy --value madek-datalayer.service)
+      args:
+        executable: /bin/bash
+
+    - name: no madek service using the database is running
+      shell: |
+        set -euo pipefail
+        systemctl cat madek-datalayer.service > /dev/null 2>&1 || exit 0
         running=""
-        for unit in $(systemctl list-units --state=active --plain --no-legend 'madek-*.service' | awk '{print $1}'); do
-          [ -n "$(systemctl show -p TriggeredBy --value "${unit}")" ] || running="${running} ${unit}"
+        for unit in madek-datalayer.service $(systemctl show -p BoundBy --value madek-datalayer.service); do
+          ! systemctl is-active --quiet "${unit}" || running="${running} ${unit}"
         done
         if [ -n "${running}" ]; then
           echo "still running:${running}" >&2
