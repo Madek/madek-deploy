@@ -3,8 +3,11 @@
 - package_facts:
     manager: auto
 
-- include_tasks: upgrade_15.yml
-  when: "'postgresql-15' in ansible_facts.packages"
+- include_tasks: upgrade.yml
+  when: >
+    ansible_facts.packages.keys() | select('match', '^postgresql-[0-9]+$')
+    | map('regex_replace', '^postgresql-', '') | map('int')
+    | select('lt', postgres_version | int) | list | length > 0
 
 - include_tasks: install.yml
 

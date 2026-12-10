@@ -1,0 +1,272 @@
+# Upgrade from an older PostgreSQL cluster to {{ postgres_version }} by a full
+# dump and restore into a new database (ICU collation, data checksums as
+# initdb sets them for the new version). The source is the newest older
+# cluster that holds the madek database; it is read-only during the upgrade.
+# Only after the row counts of all tables match are the clusters and packages
+# of all versions below {{ postgres_version }} removed. Safe to rerun until
+# then: the old cluster stays the source of truth.
+
+- set_fact:
+    pg_new_bin: /usr/lib/postgresql/{{ postgres_version }}/bin
+    pg_upgrade_dir: /var/lib/postgresql/upgrade-to-{{ postgres_version }}
+
+# fails on a cluster that is down or does not answer: its data would be lost
+# when the old clusters are dropped below
+- name: find the old cluster with the madek database
+  become: true
+  become_user: postgres
+  shell: |
+    set -euo pipefail
+    source=""
+    while read -r version cluster port status rest; do
+      [ "${version}" -lt {{ postgres_version }} ] || continue
+      if [[ "${status}" != online* ]]; then
+        echo "cluster ${version}/${cluster} is ${status}; start or drop it" >&2
+        exit 1
+      fi
+      found=$(/usr/lib/postgresql/${version}/bin/psql --port "${port}" -XAtq \
+        -d postgres -c "SELECT 1 FROM pg_database WHERE datname = '{{ database.name }}'")
+      if [ "${found}" = 1 ]; then source="${version} ${port}"; fi
+    done < <(pg_lsclusters --no-header)
+    echo "${source}"
+  args:
+    executable: /bin/bash
+  register: pg_old_cluster
+  changed_when: false
+
+- set_fact:
+    pg_old_version: "{{ (pg_old_cluster.stdout.split() + [''])[0] }}"
+    pg_old_port: "{{ (pg_old_cluster.stdout.split() + ['', ''])[1] }}"
+
+- name: dump, restore and verify
+  when: pg_old_version != ''
+  block:
+
+    - name: no dump or restore of an earlier attempt is still running
+      shell: |
+        if pgrep -a -x 'pg_dump|pg_restore|vacuumdb'; then
+          echo "wait for it to finish or kill it" >&2
+          exit 1
+        fi
+      changed_when: false
+
+    - name: remove the dump of an earlier attempt
+      file:
+        path: "{{ pg_upgrade_dir }}"
+        state: absent
+
+    - name: drop the database restored by an earlier attempt (frees its space)
+      become: true
+      become_user: postgres
+      shell: |
+        set -euo pipefail
+        pg_lsclusters --no-header | grep -q -E '^{{ postgres_version }} +main +[0-9]+ +online' || exit 0
+        clients=$({{ pg_new_bin }}/psql --port {{ database.port }} -XAtq -d postgres \
+          -c "SELECT count(*) FROM pg_stat_activity WHERE datname = '{{ database.name }}'")
+        [ "${clients}" = 0 ]
+        {{ pg_new_bin }}/dropdb --port {{ database.port }} --force --if-exists {{ database.name }}
+      args:
+        executable: /bin/bash
+
+    - name: check free space (new cluster plus dump, about twice the database)
+      become: true
+      become_user: postgres
+      shell: |
+        set -euo pipefail
+        db=$(/usr/lib/postgresql/{{ pg_old_version }}/bin/psql --port {{ pg_old_port }} \
+          -XAtq -d postgres -c "SELECT pg_database_size('{{ database.name }}')")
+        free=$(df --output=avail -B1 /var/lib/postgresql | tail -1)
+        echo "database ${db} bytes, free ${free} bytes"
+        [ "${free}" -gt $((db * 2)) ]
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    # before stopping the services: the package starts postgresql.service,
+    # which starts the old cluster and with it madek-datalayer (WantedBy) and
+    # the services depending on that
+    - include_tasks: install.yml
+
+    - name: stop monit and the madek services
+      shell: |
+        systemctl stop monit || true
+        systemctl stop 'madek-*.service'
+
+    - name: no madek service is running (except jobs started by timers)
+      shell: |
+        set -euo pipefail
+        running=""
+        for unit in $(systemctl list-units --state=active --plain --no-legend 'madek-*.service' | awk '{print $1}'); do
+          [ -n "$(systemctl show -p TriggeredBy --value "${unit}")" ] || running="${running} ${unit}"
+        done
+        if [ -n "${running}" ]; then
+          echo "still running:${running}" >&2
+          exit 1
+        fi
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    # timer jobs (syncs, emails) fail against it until the upgrade is done
+    - name: make the old database read-only and close its connections
+      become: true
+      become_user: postgres
+      shell: >
+        {{ pg_new_bin }}/psql --port {{ pg_old_port }} -X -v ON_ERROR_STOP=1 -d postgres
+        -c "ALTER DATABASE {{ database.name }} SET default_transaction_read_only = on"
+        -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+            WHERE datname = '{{ database.name }}' AND pid <> pg_backend_pid()"
+
+    - name: dump, restore and verify (the old database stays read-only)
+      block:
+
+        - name: upgrade directory (dump stays here as a fallback)
+          file:
+            path: "{{ pg_upgrade_dir }}"
+            state: directory
+            owner: postgres
+            group: postgres
+            mode: '0700'
+
+        - name: dump roles from {{ pg_old_version }}
+          become: true
+          become_user: postgres
+          shell: >
+            {{ pg_new_bin }}/pg_dumpall --port {{ pg_old_port }} --roles-only
+            --file {{ pg_upgrade_dir }}/roles.sql
+
+        - name: create the roles on {{ postgres_version }}
+          become: true
+          become_user: postgres
+          shell: >
+            {{ pg_new_bin }}/psql --port {{ database.port }} -X -d postgres
+            -f {{ pg_upgrade_dir }}/roles.sql
+          register: pg_roles_restore
+          # roles that exist already (postgres, or all of them on a rerun) are fine
+          failed_when: >
+            pg_roles_restore.rc != 0 or
+            (pg_roles_restore.stderr_lines | select('search', 'ERROR')
+              | reject('search', 'already exists') | list | length > 0)
+
+        # zstd:1 is several times faster than the default gzip at a similar size
+        - name: dump the madek database from {{ pg_old_version }}
+          become: true
+          become_user: postgres
+          shell: >
+            {{ pg_new_bin }}/pg_dump --port {{ pg_old_port }} --format custom
+            --compress zstd:1
+            --file {{ pg_upgrade_dir }}/{{ database.name }}.pgbin {{ database.name }}
+          async: 7200
+          poll: 10
+
+        - name: create the database on {{ postgres_version }} with ICU collation
+          become: true
+          become_user: postgres
+          shell: |
+            set -euo pipefail
+            {{ pg_new_bin }}/dropdb --port {{ database.port }} --if-exists {{ database.name }}
+            {{ pg_new_bin }}/createdb --port {{ database.port }} \
+              --owner {{ database.user }} --encoding UTF8 --template template0 \
+              --locale-provider icu --icu-locale {{ icu_locale | default('de-CH') }} \
+              {{ database.name }}
+          args:
+            executable: /bin/bash
+
+        - name: restore the madek database
+          become: true
+          become_user: postgres
+          shell: >
+            {{ pg_new_bin }}/pg_restore --port {{ database.port }}
+            --dbname {{ database.name }} --exit-on-error --single-transaction
+            {{ pg_upgrade_dir }}/{{ database.name }}.pgbin
+          async: 7200
+          poll: 10
+
+        # not carried over by pg_restore without --create; reset to be sure
+        - name: the new database is writable
+          become: true
+          become_user: postgres
+          shell: >
+            {{ pg_new_bin }}/psql --port {{ database.port }} -X -v ON_ERROR_STOP=1 -d postgres
+            -c "ALTER DATABASE {{ database.name }} RESET default_transaction_read_only"
+
+        - name: update planner statistics
+          become: true
+          become_user: postgres
+          shell: >
+            {{ pg_new_bin }}/vacuumdb --port {{ database.port }}
+            --dbname {{ database.name }} --analyze-in-stages
+          async: 3600
+          poll: 10
+
+        - name: compare the row counts of all tables
+          become: true
+          become_user: postgres
+          shell: |
+            set -euo pipefail
+            q="SELECT table_name || ' ' || (xpath('/row/c/text()', query_to_xml(
+                 format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name),
+                 false, true, '')))[1]::text
+               FROM information_schema.tables
+               WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+               ORDER BY 1"
+            diff <({{ pg_new_bin }}/psql --port {{ pg_old_port }} -XAtq -d {{ database.name }} -c "$q") \
+                 <({{ pg_new_bin }}/psql --port {{ database.port }} -XAtq -d {{ database.name }} -c "$q")
+            echo "row counts of $({{ pg_new_bin }}/psql --port {{ database.port }} -XAtq -d {{ database.name }} -c "$q" | wc -l) tables match"
+          args:
+            executable: /bin/bash
+          async: 3600
+          poll: 10
+          changed_when: false
+
+        - set_fact:
+            pg_upgrade_verified: true
+
+      rescue:
+
+        - name: make the old database writable again
+          become: true
+          become_user: postgres
+          shell: >
+            {{ pg_new_bin }}/psql --port {{ pg_old_port }} -X -v ON_ERROR_STOP=1 -d postgres
+            -c "ALTER DATABASE {{ database.name }} RESET default_transaction_read_only"
+
+        - fail:
+            msg: >
+              Upgrade from {{ pg_old_version }} failed (see above); the old
+              cluster is unchanged and writable again, the madek services are
+              stopped.
+
+# only when the data is verified on the new cluster, or no old cluster holds it
+- name: drop the clusters and packages of versions below {{ postgres_version }}
+  when: pg_old_version == '' or pg_upgrade_verified | default(false)
+  block:
+
+    - name: drop the clusters of versions below {{ postgres_version }}
+      shell: |
+        set -euo pipefail
+        pg_lsclusters --no-header | while read -r version cluster rest; do
+          if [ "${version}" -lt {{ postgres_version }} ]; then
+            echo "dropping ${version}/${cluster}"
+            pg_dropcluster --stop "${version}" "${cluster}"
+          fi
+        done
+      args:
+        executable: /bin/bash
+      register: pg_dropped_clusters
+      changed_when: "'dropping' in pg_dropped_clusters.stdout"
+
+    - name: purge the packages of versions below {{ postgres_version }}
+      apt:
+        pkg: "{{ item }}"
+        state: absent
+        purge: true
+      loop: "{{ ansible_facts.packages.keys() | select('match', '^postgresql-(client-)?[0-9]+$') | list }}"
+      when: item | regex_replace('^postgresql-(client-)?', '') | int < postgres_version | int
+
+    # meta package from before PostgreSQL 10, it pulls in an old server version
+    - name: purge postgresql-contrib
+      apt:
+        pkg: postgresql-contrib
+        state: absent
+        purge: true
