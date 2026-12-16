@@ -1,0 +1,15 @@
+- name: remove webstats from the reverse proxy
+  file:
+    path: /etc/apache2/madek/conf.d/madek_100_webstats.conf
+    state: absent
+
+- name: remove webstats passwords
+  file:
+    path: /etc/madek/webstats.htpasswd
+    state: absent
+
+# removes the periodic update too; the collected data in /var/lib/awstats stays
+- name: remove awstats
+  apt:
+    pkg: awstats
+    state: absent

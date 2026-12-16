@@ -1,0 +1,155 @@
+- name: Install required packages
+  apt:
+    pkg:
+    - apache2
+    - awstats
+    - python3-passlib
+    state: latest
+    update_cache: yes
+    cache_valid_time: 3600
+  tags: [internet]
+
+- apache2_module:
+    state: present
+    name: cgid
+
+
+### awstats.conf
+
+# one report for all https virtual hosts of the server; e.g. on prod
+# medienarchiv.zhdk.ch (ZHdK networks) and zhdk.medienarchiv.ch (Cloudflare)
+# serve the same site and redirect to each other, a visit spans both logs
+- name: hostnames of the https virtual hosts
+  set_fact:
+    webstats_hostnames: >-
+      {{ madek_virtual_hosts | selectattr('ssl_certificate_file', 'defined')
+         | map(attribute='hostname') | select | list }}
+
+- name: set LogFile in /etc/awstats/awstats.conf
+  lineinfile:
+    path: /etc/awstats/awstats.conf
+    regexp: '^LogFile='
+    line: LogFile="/usr/share/awstats/tools/logresolvemerge.pl {% for hostname in webstats_hostnames %}/var/log/apache2/{{ hostname }}_https.log {% endfor %}|"
+
+- name: set LogFormat in /etc/awstats/awstats.conf
+  lineinfile:
+    path: /etc/awstats/awstats.conf
+    regexp: '^LogFormat'
+    # line: LogFormat = "%host %otherquot %logname %time1 %methodurl %code %bytesd %refererquot %uaquot %otherquot"
+    # line: LogFormat = 1
+    line: LogFormat = "%other %other %logname %time1 %methodurl %code %bytesd %refererquot %uaquot %otherquot %host"
+
+- name: set domain name in /etc/awstats/awstats.conf
+  lineinfile:
+    path: /etc/awstats/awstats.conf
+    regexp: '^SiteDomain='
+    line: SiteDomain="{{madek_external_hostname}}"
+
+# referers from these hosts are internal navigation, not links from other
+# sites
+- name: set host aliases in /etc/awstats/awstats.conf
+  lineinfile:
+    path: /etc/awstats/awstats.conf
+    regexp: '^HostAliases='
+    line: HostAliases="localhost 127.0.0.1 {{ ([madek_external_hostname] + webstats_hostnames) | unique | join(' ') }}"
+
+# monitoring connections without a request are logged as `"-" 408` and do
+# not match the LogFormat; on quiet hosts they fill the first 50 lines of the
+# day (one every 5 minutes) and awstats then aborts as if the log was corrupt
+- name: tolerate unparsable lines at the start of the log
+  lineinfile:
+    path: /etc/awstats/awstats.conf
+    regexp: '^NbOfLinesForCorruptedLog='
+    line: NbOfLinesForCorruptedLog=2000
+
+- name: set iconts dir in /etc/awstats/awstats.conf
+  lineinfile:
+    path: /etc/awstats/awstats.conf
+    regexp: '^DirIcons='
+    line: DirIcons="/webstats/icons"
+
+- name: ignore /webstats itself
+  lineinfile:
+    path: /etc/awstats/awstats.conf
+    regexp: '^SkipFiles='
+    line: SkipFiles="REGEX[^\/webstats] REGEX[^\/awstats.pl]"
+
+
+### reverse proxy and passwords
+
+- name: configure webstats in the reverse proxy
+  template:
+    src: webstats.conf
+    dest: /etc/apache2/madek/conf.d/madek_100_webstats.conf
+    mode: 0644
+
+# without the file apache answers every sign-in attempt with a 500
+- name: make sure the password file exists
+  copy:
+    content: ""
+    dest: /etc/madek/webstats.htpasswd
+    force: no
+    owner: root
+    group: www-data
+    mode: 0640
+
+- name: remove unwanted passwords
+  htpasswd:
+    path: /etc/madek/webstats.htpasswd
+    name: "{{ item }}"
+    state: absent
+    owner: root
+    group: www-data
+    mode: 0640
+  loop: "{{ webstats_passwords_remove }}"
+
+- name: set htaccess passwords for basic auth
+  htpasswd:
+    path: /etc/madek/webstats.htpasswd
+    name: "{{item.key}}"
+    password: "{{item.value}}"
+    owner: root
+    group: www-data
+    mode: 0640
+  with_dict: "{{ webstats_passwords_set }}"
+  no_log: true
+
+- name: warn if nobody can sign in
+  debug:
+    msg: >-
+      WARNING: webstats is enabled but webstats_passwords_set is empty;
+      nobody can sign in at /webstats unless a password was set earlier.
+  when: webstats_passwords_set | length == 0
+
+
+### periodic update
+
+# the directory is root:adm 750 by default; without search permission
+# awstats (www-data) can not open the access logs
+- name: www-data needs to be able to read the logs
+  file:
+    path: /var/log/apache2
+    state: directory
+    mode: o+rx
+
+# it was commented out on the hosts; then the stats were only updated once a
+# day before logrotate (/etc/logrotate.d/httpd-prerotate/awstats)
+- name: make sure the periodic update of the awstats package is active
+  replace:
+    path: /etc/cron.d/awstats
+    regexp: '^#\s*(\*/10 .*/usr/share/awstats/tools/update\.sh.*)$'
+    replace: '\1'
+
+# update.sh exits with 0 even if awstats fails, the errors are on stderr
+- name: update stats once
+  become: yes
+  become_user: www-data
+  shell: /usr/share/awstats/tools/update.sh
+  register: webstats_update
+  changed_when: false
+  failed_when: false
+
+- name: show errors of the update
+  debug:
+    msg: "WARNING: updating the webstats failed: {{ webstats_update.stderr }}"
+  when: webstats_update.stderr | default('') | length > 0
