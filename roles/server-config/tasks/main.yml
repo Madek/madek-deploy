@@ -1,9 +1,46 @@
+# tagged "always": units deployed with other tags depend on this file
+- name: make sure /etc/madek exists
+  file:
+    path: /etc/madek
+    state: directory
+    mode: 0755
+  tags: [always]
+
+# to_json gives a double quoted string; systemd reads its \" and \\ escapes
+- name: write the secrets environment file
+  copy:
+    content: |
+      SECRET_KEY_BASE={{ secret_key_base | string | to_json(ensure_ascii=false) }}
+    dest: "{{madek_secrets_env_file}}"
+    owner: root
+    group: root
+    mode: 0600
+  no_log: true
+  tags: [always]
+
+- name: create the group for readers of the settings
+  group:
+    name: "{{madek_config_group}}"
+    system: true
+
+# the service roles run later; membership has to exist before they start
+- name: add the service users to the settings group
+  user:
+    name: "{{item}}"
+    groups: "{{madek_config_group}}"
+    append: true
+    system: true
+    shell: /bin/false
+  loop: "{{madek_config_reader_users}}"
+
 - name: Set settings.local
   template:
     src: settings.local.yml
     dest: "{{madek_server_dir}}/config/settings.local.yml"
-    mode: 0755
     owner: "{{madek_user}}"
+    group: "{{madek_config_group}}"
+    mode: 0640
+  no_log: true
 
 - name: Set pg.env
   template:

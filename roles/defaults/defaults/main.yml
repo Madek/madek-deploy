@@ -178,6 +178,18 @@ madek_webapp_port: 8880
 
 rails_env: production
 secret_key_base: "{{madek_master_secret}}"
+
+# root-only file from which systemd units read SECRET_KEY_BASE
+madek_secrets_env_file: /etc/madek/secrets.env
+
+# settings.local.yml holds the master secret; only members of this group
+# and its owner (madek_user) can read it
+madek_config_group: "{{madek_base_name}}-config"
+madek_config_reader_users:
+  - "{{ madek_api_user | default('madek-api') }}"
+  - "{{ madek_api_v2_user | default('madek-api-v2') }}"
+  - "{{ madek_auth_user | default('madek-auth') }}"
+  - "{{ madek_mail_user | default('madek-mail') }}"
 madek_configuration_management_url: "http://localhost:{{madek_webapp_port}}/configuration_management_backdoor/invoke"
 
 madek_user: "{{madek_base_name}}"
