@@ -33,9 +33,13 @@ anubis_cookie_expiration_time: "168h"
 # (Madek already serves one, so this defaults to false)
 anubis_serve_robots_txt: false
 
-# Enable Open Graph tag passthrough so social media previews work
-# without requiring the PoW challenge
-anubis_og_passthrough: true
+# Open Graph tag passthrough: the link cards that chat apps and social
+# networks build show title and image of the linked entry, not the challenge
+# page. The price: for every challenged address that Anubis has not seen for
+# 24 hours it requests the real page from the webapp. On the ZHdK instance
+# that was more than half of all page builds (2026-12), nearly all of them
+# for pages without such tags. Therefore off.
+anubis_og_passthrough: false
 
 # Log level: DEBUG, INFO, WARN, ERROR
 anubis_slog_level: "INFO"

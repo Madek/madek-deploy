@@ -78,7 +78,7 @@ anubis_enabled: false
 anubis_version: "1.28.2"
 anubis_port: 8923
 anubis_difficulty: 4
-anubis_og_passthrough: true
+anubis_og_passthrough: false
 
 
 ###############################################################################
