@@ -129,6 +129,10 @@ api_v2: True
 # we can remove this entirely after medeinarchiv.zhdk.ch is fully migrated to entra
 zhdk_prepare_entra_sync: true
 
+# the preparation script reads /etc/madek/pg.env as the user of the sync;
+# remove together with zhdk_prepare_entra_sync
+madek_pg_env_group: madek-entra-zhdk-sync
+
 
 
 # there is one reference of this in the webapp (apart from the now retiered awg engine)

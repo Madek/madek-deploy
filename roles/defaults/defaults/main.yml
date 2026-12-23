@@ -186,6 +186,21 @@ madek_user_home: "/home/{{madek_user}}"
 madek_root_dir: "/{{madek_base_name}}"
 madek_server_dir: "{{madek_root_dir}}/server"
 
+# The shared configuration {{madek_server_dir}}/config/settings.local.yml
+# holds secrets. Besides madek_user only the members of this group can read
+# it: the users of the services that load it. Their units are named like the
+# users.
+madek_config_group: madek-config
+madek_config_readers:
+  - madek-api
+  - madek-api-v2
+  - madek-auth
+
+# Group that can read /etc/madek/pg.env besides root. Units get the file with
+# EnvironmentFile, which systemd reads as root; this is only for a process
+# that reads the file itself. Falls back to root if the group does not exist.
+madek_pg_env_group: root
+
 
 
 ### API ########################################################################

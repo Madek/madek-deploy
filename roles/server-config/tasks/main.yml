@@ -1,15 +1,56 @@
+### settings.local.yml: readable for madek_user and madek_config_group #########
+
+- name: create the group of the configuration readers
+  group:
+    name: "{{ madek_config_group }}"
+    system: true
+
+# created here already, so that the services of these users can read the
+# configuration from their first start on
+- name: add the configuration readers to the group
+  user:
+    name: "{{ item }}"
+    groups: ["{{ madek_config_group }}"]
+    append: yes
+    system: yes
+  loop: "{{ madek_config_readers }}"
+  register: config_readers
+
 - name: Set settings.local
   template:
     src: settings.local.yml
     dest: "{{madek_server_dir}}/config/settings.local.yml"
-    mode: 0755
     owner: "{{madek_user}}"
+    group: "{{madek_config_group}}"
+    mode: 0640
+
+# a running service gets a new group only with a restart; until then it can
+# not read the configuration anymore
+- name: restart the running services of users that were added to the group
+  command: systemctl try-restart "{{ item.item }}.service"
+  loop: "{{ config_readers.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.changed
+  failed_when: false
+
+
+### pg.env: readable for root and madek_pg_env_group ###########################
+
+- name: look up the group for pg.env
+  command: getent group "{{ madek_pg_env_group }}"
+  register: pg_env_group
+  changed_when: false
+  failed_when: false
 
 - name: Set pg.env
   template:
     src: pg.env
     dest: "/etc/madek/pg.env"
-    mode: 0755
+    owner: root
+    group: "{{ madek_pg_env_group if pg_env_group.rc == 0 else 'root' }}"
+    mode: 0640
+
 
 - name: create releases.yml and deploy-info.yml
   shell:
