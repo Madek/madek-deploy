@@ -21,6 +21,7 @@
     deb: "/tmp/anubis_{{ anubis_version }}_{{ dpkg_arch.stdout }}.deb"
     state: present
   when: anubis_installed_version.stdout != anubis_version
+  register: anubis_package
 
 - name: clean up downloaded deb
   file:

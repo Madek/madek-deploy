@@ -8,8 +8,11 @@
     state: started
     enabled: yes
 
-- name: restart anubis if config changed
+# a running instance keeps the old binary after the package was replaced
+- name: restart anubis if the package or the config changed
   service:
     name: anubis@madek
     state: restarted
-  when: anubis_env_config.changed or anubis_bot_policies.changed
+  when: >-
+    anubis_package.changed or anubis_env_config.changed
+    or anubis_bot_policies.changed
