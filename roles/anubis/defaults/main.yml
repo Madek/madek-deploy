@@ -26,6 +26,16 @@ anubis_target: "http://localhost:{{ madek_webapp_port }}"
 # (e.g., "zhdk.ch") if you have multiple subdomains.
 anubis_cookie_domain: ""
 
+# Hosts that Anubis may send a client to after a solved challenge: the names
+# of this instance. Without this list the address that checks a solution
+# forwards to any site named in the link, so a link on our domain can lead to
+# a foreign site (phishing). A name of this instance that is missing here
+# locks its visitors out at the challenge.
+anubis_redirect_domains: >-
+  {{ ([madek_external_hostname]
+      + (madek_virtual_hosts | map(attribute='hostname') | select | list))
+     | unique | list }}
+
 # How long the challenge pass cookie is valid
 anubis_cookie_expiration_time: "168h"
 
