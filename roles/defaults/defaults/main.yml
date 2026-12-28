@@ -247,8 +247,7 @@ madek_feature_toggle_admin_sql_reports: false
 ###############################################################################
 
 
-# there is one reference of this in the webapp (apart from the now retiered awg engine)
-zhdk_integration: False # turns on AGW support + custom ldap groups handling
+zhdk_integration: False # written to the settings; no application reads it any more
 
 
 ###############################################################################

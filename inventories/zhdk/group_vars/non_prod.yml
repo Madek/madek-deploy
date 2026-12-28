@@ -73,10 +73,6 @@ madek_disallow_search_engine_crawlers: yes
 setup_storage_directories: no # dont do it, files are mounted read-only!
 
 
-zhdk_agw_api_id: madektest
-zhdk_agw_api_key: "{{zhdk_agw_api_test_key}}"
-zhdk_agw_api_url: "https://intern.zhdk.ch/?auth/{{zhdk_agw_api_test_app}}"
-
 restrict_access_via_basic_auth: true
 restrict_access_via_basic_auth_passwords:
   Madek: "{{madek_zhdk_basic_auth_password}}"

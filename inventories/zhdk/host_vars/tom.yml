@@ -1,5 +1,3 @@
-# https://intern.zhdk.ch/?agw/admin
-
 madek_virtual_hosts:
 
   - hostname: "{{madek_external_hostname}}"
