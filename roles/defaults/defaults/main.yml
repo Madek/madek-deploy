@@ -205,8 +205,10 @@ madek_pg_env_group: root
 
 ### API ########################################################################
 
-
-api_cors_enabled: True
+# CORS answers of the API service itself. Off by default: the reverse proxy
+# sets the CORS headers for the whole site (reverse_proxy_enable_cors), and an
+# answer that carries the headers of both is refused by browsers.
+api_cors_enabled: False
 api_v2: False
 
 
