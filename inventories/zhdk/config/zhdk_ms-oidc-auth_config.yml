@@ -14,8 +14,8 @@ public_key: |
 
 madek_public_key: |
   -----BEGIN PUBLIC KEY-----
-  MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8aO63V0hx8H5lBmowPIN648lNFdW
-  x8bX4/gUquyy7/XcdrS5HRRIr2lVWqmUdGgoV7ip+TVqfzvt5CGOUkCLDQ==
+  MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdnKe4SuqkwUhZTkao/bO+ZAUqL7c
+  aVeTvT1S4GaAZYboXMxb5n0xg1voEei8StkOZaXAEgL8qYXDN2Cyp4o8rg==
   -----END PUBLIC KEY-----
 
 tenant: eff1ebf7-73e5-4e3d-befd-52d69e759214
